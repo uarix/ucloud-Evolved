@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ucloud-Evolved
 // @namespace    http://tampermonkey.net/
-// @version      0.40
+// @version      0.41
 // @description  主页作业显示所属课程，主页课程搜索与最近使用，使用Office 365预览课件，增加通知显示数量，通知按时间排序，去除悬浮窗，解除复制限制，课件自动下载，批量下载，资源页展示全部下载按钮，更好的页面标题
 // @author       Quarix
 // @match        https://ucloud.bupt.edu.cn/*
@@ -938,6 +938,12 @@
           label: '待办逾期提示',
           description: '在已逾期的待办旁显示红色"已逾期"标签，3天内到期的显示橙色"XXh截止"标签。',
           defaultValue: false
+        },
+        showLateSubmissionStatus: {
+          type: 'checkbox',
+          label: '待办补交状态',
+          description: '在首页待办旁显示作业是否允许逾期补交。',
+          defaultValue: true
         },
         courseSearchBox: {
           type: 'checkbox',
@@ -2295,17 +2301,19 @@
     if (tlist.length === 0) return;
 
     // 获取课程信息
-    const ids = tlist.map((x) => x.activityId);
-    const infos = await searchCourses(ids);
+    let texts = null;
+    if (settings.home.addHomeworkSource) {
+      const ids = tlist.map((x) => x.activityId);
+      const infos = await searchCourses(ids);
 
-    // 确保所有信息都已获取到
-    if (Object.keys(infos).length === 0) return;
-
-    // 准备显示文本
-    const texts = tlist.map((x) => {
-      const info = infos[x.activityId];
-      return info ? `${info.name}(${info.teachers})` : "加载中...";
-    });
+      // 确保所有信息都已获取到
+      if (Object.keys(infos).length > 0) {
+        texts = tlist.map((x) => {
+          const info = infos[x.activityId];
+          return info ? `${info.name}(${info.teachers})` : "加载中...";
+        });
+      }
+    }
 
     // 等待作业元素显示
     const timeout = 5000; // 5秒超时
@@ -2325,9 +2333,9 @@
       await sleep(100);
     }
 
-    // 更新课程信息显示
-    for (let i = 0; i < Math.min(nodes.length, texts.length); i++) {
-      if (nodes[i] && nodes[i].children[1]) {
+    // 更新课程信息与待办状态
+    for (let i = 0; i < Math.min(nodes.length, tlist.length); i++) {
+      if (texts && nodes[i] && nodes[i].children[1]) {
         if (nodes[i].children[1].children.length === 0) {
           const p = document.createElement("div");
           const t = document.createTextNode(texts[i]);
@@ -2339,7 +2347,9 @@
           nodes[i].children[1].children[0].style.color = "#0066cc";
         }
       }
-      showOvertimeStatus(nodes[i], tlist[i]);
+      if (settings.home.showLateSubmissionStatus) {
+        showOvertimeStatus(nodes[i], tlist[i]);
+      }
       if (settings.home.showOverdueBadge && tlist[i] && tlist[i].endTime) {
         const existing = nodes[i].querySelector(".yz-overdue-badge");
         if (existing) existing.remove();
@@ -3356,7 +3366,7 @@
           console.error("[ucloud-Evolved] 初始化课程搜索失败", e)
         );
       }
-      if (settings.home.addHomeworkSource) {
+      if (settings.home.addHomeworkSource || settings.home.showLateSubmissionStatus) {
         // 未完成任务列表
         const list = glist || (await getUndoneList()).data.undoneList;
         if (!list || !Array.isArray(list)) return;
