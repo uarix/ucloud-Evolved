@@ -2260,6 +2260,33 @@
   }
 
   // 更新作业显示
+  const overtimeCache = new Map();
+  async function showOvertimeStatus(node, item) {
+    const title = node && node.querySelector(".activity-title");
+    if (!title || !item || !item.activityId) return;
+    const id = item.activityId;
+    title.querySelector(".yz-overtime-status")?.remove();
+    const badge = document.createElement("span");
+    badge.className = "yz-overtime-status";
+    badge.textContent = "补交状态查询中";
+    badge.style.cssText = "margin-left:6px;font-size:12px;color:#888";
+    title.appendChild(badge);
+    try {
+      if (!overtimeCache.has(id)) {
+        overtimeCache.set(id, getDetail(id).then(res => {
+          const value = res?.data?.isOvertimeCommit;
+          if (value !== 0 && value !== 1) throw new Error("未知补交状态");
+          return value;
+        }).catch(err => { overtimeCache.delete(id); throw err; }));
+      }
+      const value = await overtimeCache.get(id);
+      if (!badge.isConnected) return;
+      badge.textContent = value === 0 ? "可逾期补交" : "不可逾期补交";
+      badge.style.color = value === 0 ? "#188038" : "#c5221f";
+    } catch (err) {
+      if (badge.isConnected) badge.textContent = "补交状态未知";
+    }
+  }
   async function updateAssignmentDisplay(list, page) {
     if (!list || list.length === 0) return;
 
@@ -2312,6 +2339,7 @@
           nodes[i].children[1].children[0].style.color = "#0066cc";
         }
       }
+      showOvertimeStatus(nodes[i], tlist[i]);
       if (settings.home.showOverdueBadge && tlist[i] && tlist[i].endTime) {
         const existing = nodes[i].querySelector(".yz-overdue-badge");
         if (existing) existing.remove();
@@ -3670,3 +3698,4 @@
     }
   }
 })();
+
